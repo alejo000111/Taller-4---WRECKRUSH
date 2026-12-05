@@ -7,9 +7,9 @@ signal recibio_dano
 
 const ACELERACION := 110.0
 const FRICCION := 100.0
-const VELOCIDAD := 22.0
+const VELOCIDAD := 30.0
 const VELOCIDAD_SALTO := 4.0 * GameConfig.SALTO_ALTURA_METROS / GameConfig.METROS_POR_STUD / GameConfig.SALTO_TIEMPO_AIRE
-const GRAVEDAD := 8.0 * GameConfig.SALTO_ALTURA_METROS / GameConfig.METROS_POR_STUD / (GameConfig.SALTO_TIEMPO_AIRE * GameConfig.SALTO_TIEMPO_AIRE)
+const GRAVEDAD := 9.8 * GameConfig.SALTO_ALTURA_METROS / GameConfig.METROS_POR_STUD / (GameConfig.SALTO_TIEMPO_AIRE * GameConfig.SALTO_TIEMPO_AIRE)
 const ALTURA_CAPSULA := 5.0
 const RADIO_CAPSULA := 1.0
 const INTERVALO_PUNTO_SEGURO := 0.5
@@ -17,10 +17,13 @@ const POSE_DESCANSO := 0.87
 const POSE_PREPARADO := 2.1
 const POSE_GOLPE := -0.35
 const VELOCIDAD_GIRO := 3.0
+const VELOCIDAD_GIRO_GOLPE := 9.0
 const FACTOR_RETROCESO := 0.8
+const ESPERA_REGENERACION := 6.0
+const REGENERACION_POR_SEGUNDO := 8.0
 
 var camara: CameraController
-var salud: float = GameConfig.VIDA_JUGADOR
+var salud: float = GameConfig.VIDA_INICIAL
 var muerto: bool = false
 var ultimo_punto_seguro: Vector3 = Vector3(0, 3, 55)
 
@@ -30,12 +33,17 @@ var _cabeza_martillo: MeshInstance3D
 var _material_cuerpo: StandardMaterial3D
 var _tween_golpe: Tween
 var _tiempo_punto_seguro: float = 0.0
+var _sin_dano: float = 0.0
+var _yaw_golpe: float = 0.0
+var _girando_a_golpe: bool = false
 
 
 func _ready() -> void:
 	add_to_group("player")
 	collision_layer = 2
 	collision_mask = 1 | 4 | 8
+	salud = GameState.vida_maxima()
+	GameState.mejora_comprada.connect(_al_comprar_mejora)
 	var colision := CollisionShape3D.new()
 	var capsula := CapsuleShape3D.new()
 	capsula.radius = RADIO_CAPSULA
@@ -97,12 +105,22 @@ func _physics_process(delta: float) -> void:
 		avance = Input.get_axis("move_back", "move_forward")
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = VELOCIDAD_SALTO
+	if absf(giro) > 0.01:
+		_girando_a_golpe = false
 	_modelo.rotation.y -= giro * VELOCIDAD_GIRO * delta
+	if _girando_a_golpe:
+		var diferencia := angle_difference(_modelo.rotation.y, _yaw_golpe)
+		var paso := clampf(diferencia, -VELOCIDAD_GIRO_GOLPE * delta, VELOCIDAD_GIRO_GOLPE * delta)
+		_modelo.rotation.y += paso
+		if absf(diferencia) < 0.02:
+			_girando_a_golpe = false
 	var horizontal := Vector2(velocity.x, velocity.z)
 	if absf(avance) > 0.01:
 		var factor := 1.0 if avance > 0.0 else FACTOR_RETROCESO
 		if Input.is_action_pressed("sprint"):
 			factor *= 1.4
+		if GameState.en_frenesi():
+			factor *= GameState.frenesi_velocidad()
 		var meta := direccion_adelante(_modelo.rotation.y) * avance * VELOCIDAD * factor
 		horizontal = horizontal.move_toward(meta, ACELERACION * delta)
 	else:
@@ -111,6 +129,20 @@ func _physics_process(delta: float) -> void:
 	velocity.z = horizontal.y
 	move_and_slide()
 	_vigilar_caida(delta)
+	_regenerar(delta)
+
+
+func _al_comprar_mejora(id: String, _nivel: int) -> void:
+	if id == "health" and not muerto:
+		salud = GameState.vida_maxima()
+		salud_cambio.emit(salud, GameState.vida_maxima())
+
+
+func _regenerar(delta: float) -> void:
+	_sin_dano += delta
+	if _sin_dano >= ESPERA_REGENERACION and salud < GameState.vida_maxima():
+		salud = minf(salud + REGENERACION_POR_SEGUNDO * delta, GameState.vida_maxima())
+		salud_cambio.emit(salud, GameState.vida_maxima())
 
 
 func _vigilar_caida(delta: float) -> void:
@@ -136,7 +168,8 @@ func teletransportar(destino: Vector3) -> void:
 func animar_golpe(hacia: Vector3) -> void:
 	var plano := Vector3(hacia.x - global_position.x, 0, hacia.z - global_position.z)
 	if plano.length() > 0.1:
-		_modelo.rotation.y = atan2(-plano.x, -plano.z)
+		_yaw_golpe = atan2(-plano.x, -plano.z)
+		_girando_a_golpe = true
 	if _tween_golpe != null and _tween_golpe.is_valid():
 		_tween_golpe.kill()
 	_pivote_martillo.rotation.x = POSE_PREPARADO
@@ -153,8 +186,10 @@ func tomar_dano(cantidad: float) -> void:
 	if muerto:
 		return
 	salud = maxf(salud - cantidad, 0.0)
+	GameState.romper_combo()
+	_sin_dano = 0.0
 	recibio_dano.emit()
-	salud_cambio.emit(salud, GameConfig.VIDA_JUGADOR)
+	salud_cambio.emit(salud, GameState.vida_maxima())
 	var parpadeo := create_tween()
 	_material_cuerpo.albedo_color = GameColors.ROJO
 	parpadeo.tween_property(_material_cuerpo, "albedo_color", GameColors.NARANJA, 0.35)
@@ -165,6 +200,7 @@ func tomar_dano(cantidad: float) -> void:
 
 func revivir(posicion: Vector3) -> void:
 	muerto = false
-	salud = GameConfig.VIDA_JUGADOR
-	salud_cambio.emit(salud, GameConfig.VIDA_JUGADOR)
+	_sin_dano = 0.0
+	salud = GameState.vida_maxima()
+	salud_cambio.emit(salud, GameState.vida_maxima())
 	teletransportar(posicion)

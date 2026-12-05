@@ -32,6 +32,7 @@ func _ready() -> void:
 	tutorial.name = "Tutorial"
 	tutorial.jugador = jugador
 	add_child(tutorial)
+	camara.guia = tutorial
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.jugador = jugador
@@ -49,6 +50,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	var capturar := not GameState.hay_panel_abierto() and not jugador.muerto and _muerte_restante <= 0.0
+	var modo := Input.MOUSE_MODE_CAPTURED if capturar else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != modo:
+		Input.mouse_mode = modo
 	if _muerte_restante > 0.0:
 		_muerte_restante -= delta
 		hud.mostrar_muerte(_muerte_restante)
@@ -99,4 +104,6 @@ func _al_morir() -> void:
 	if coloso != null:
 		_punto_reaparicion = coloso.punto_reaparicion()
 		coloso.reiniciar()
+	if GameState.nivel_mejora("health") < int(GameConfig.MEJORAS["health"]["max"]):
+		GameState.toast.emit("¡MUY POCA VIDA! MEJORA VIDA EN [U]", "bad")
 	Sfx.reproducir("error")
