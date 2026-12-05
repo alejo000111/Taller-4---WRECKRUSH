@@ -32,6 +32,15 @@ var _victoria_insignia: TextureRect
 var _victoria_titulo: Label
 var _victoria_texto: Label
 var _fps: Label
+var _filas: VBoxContainer
+var _fila_texto: Array[Label] = []
+var _fila_valor: Array[Label] = []
+var _fila_barra: Array[ProgressBar] = []
+var _combo: Label
+var _combo_barra: ProgressBar
+var _vida_texto: Label
+var _combo_tween: Tween
+var _tutorial_tween: Tween
 
 
 func _ready() -> void:
@@ -61,10 +70,14 @@ func _process(_delta: float) -> void:
 	_meta_texto.text = _texto_meta(meta)
 	_meta_barra.value = clampf(float(meta["actual"]) / maxf(float(meta["meta"]), 1.0), 0.0, 1.0)
 	_punto_mejoras.visible = GameState.hay_mejora_asequible()
+	_refrescar_filas()
 	_fps.text = "%d FPS" % Engine.get_frames_per_second()
 	if jugador != null:
-		_vida.visible = jugador.salud < GameConfig.VIDA_JUGADOR and not jugador.muerto
-		_vida.value = jugador.salud / GameConfig.VIDA_JUGADOR
+		_vida.visible = not jugador.muerto
+		_vida.value = jugador.salud / GameState.vida_maxima()
+		_vida_texto.text = "VIDA  %d / %d" % [ceili(jugador.salud), int(GameState.vida_maxima())]
+		_vida.modulate = Color(1, 0.55, 0.55) if _vida.value < 0.35 and int(Time.get_ticks_msec() / 200) % 2 == 0 else Color.WHITE
+	_combo_barra.value = GameState.tiempo_combo_restante()
 
 
 func _anclar(c: Control, preset: int, izq: float, arr: float, der: float, aba: float) -> void:
@@ -75,10 +88,72 @@ func _anclar(c: Control, preset: int, izq: float, arr: float, der: float, aba: f
 	c.offset_bottom = aba
 
 
+func _refrescar_filas() -> void:
+	var numero := GameState.proximo_coloso()
+	if numero == 0:
+		_filas.visible = false
+		return
+	var def: Dictionary = GameConfig.COLOSOS[numero - 1]
+	var resumen := GameState.resumen_coloso(numero)
+	var datos: Array = []
+	if not GameState.zona_abierta(def["zona"]):
+		var costo := int(GameConfig.ZONAS[def["zona"]]["costo"])
+		datos.append(["Chatarra para abrir la isla", GameState.scrap, costo, Formulas.abreviar(minf(GameState.scrap, costo)), Formulas.abreviar(costo)])
+	else:
+		var rotos: int = resumen["rotos"]
+		var umbral: int = resumen["meta_objetos"]
+		datos.append(["Objetos rotos", rotos, umbral, str(rotos), str(umbral)])
+	var dano: float = resumen["dano"]
+	var requerido: float = resumen["dano_requerido"]
+	datos.append(["Daño", dano, requerido, GameConfig.texto_dano(dano), GameConfig.texto_dano(requerido)])
+	var vida_ok := GameState.vida_maxima()
+	var vida_rec: float = GameConfig.VIDA_RECOMENDADA[numero - 1]
+	datos.append(["Vida recomendada", vida_ok, vida_rec, str(int(vida_ok)), str(int(vida_rec))])
+	_filas.visible = true
+	for i in _fila_texto.size():
+		var visible_ := i < datos.size()
+		_fila_texto[i].get_parent().visible = visible_
+		_fila_barra[i].visible = visible_
+		if not visible_:
+			continue
+		var d: Array = datos[i]
+		var completo := float(d[1]) >= float(d[2])
+		_fila_texto[i].text = "%s · %s" % [def["nombre"], d[0]]
+		_fila_valor[i].text = "LISTO" if completo else "%s / %s" % [d[3], d[4]]
+		_fila_valor[i].add_theme_color_override("font_color", Color("#9CF0A8") if completo else GameColors.BLANCO)
+		_fila_barra[i].value = clampf(float(d[1]) / maxf(float(d[2]), 1.0), 0.0, 1.0)
+
+
+func _al_cambiar_combo(combo: int, bono: float) -> void:
+	if combo < 3:
+		_combo.visible = false
+		return
+	_combo.visible = true
+	var texto := "COMBO x%d" % combo
+	if bono > 0.0:
+		texto += "\n+%d%% chatarra" % roundi(bono * 100.0)
+	if GameState.en_frenesi():
+		texto += "\n¡FRENESÍ!"
+		_combo.add_theme_color_override("font_color", GameColors.ROJO)
+	else:
+		_combo.add_theme_color_override("font_color", GameColors.NARANJA)
+	_combo.text = texto
+	_combo.add_theme_font_size_override("font_size", mini(28 + combo, 48))
+	if combo in [10, 25, 50, 100]:
+		GameState.toast.emit("¡COMBO x%d!" % combo, "good")
+		Fx.sacudida_camara.emit(0.5)
+		Sfx.reproducir("comprar", -4.0, 1.0 + combo * 0.01)
+	if _combo_tween != null and _combo_tween.is_valid():
+		_combo_tween.kill()
+	_combo.scale = Vector2(1.18, 1.18)
+	_combo_tween = create_tween()
+	_combo_tween.tween_property(_combo, "scale", Vector2.ONE, 0.12)
+
+
 func _texto_meta(meta: Dictionary) -> String:
 	if meta["listo"]:
 		return "LISTO: %s" % meta["texto"]
-	return "SIGUIENTE: %s  %s/%s\nSigue la flecha · B: progreso y viaje rápido" % [meta["texto"], Formulas.abreviar(meta["actual"]), Formulas.abreviar(meta["meta"])]
+	return "SIGUIENTE: %s  %s/%s" % [meta["texto"], Formulas.abreviar(meta["actual"]), Formulas.abreviar(meta["meta"])]
 
 
 func _construir_perfil() -> void:
@@ -98,7 +173,7 @@ func _construir_perfil() -> void:
 
 func _construir_menu() -> void:
 	var col := VBoxContainer.new()
-	col.position = Vector2(16, 98)
+	col.position = Vector2(16, 88)
 	col.add_theme_constant_override("separation", 8)
 	add_child(col)
 	_boton_mejoras = _boton_menu(col, "MEJORAS [U]", GameColors.AMARILLO.darkened(0.25), "upgrades", Iconos.MEJORAS)
@@ -110,8 +185,8 @@ func _construir_menu() -> void:
 
 
 func _boton_menu(padre: Control, texto: String, color: Color, panel: String, icono: Texture2D) -> Button:
-	var b := UIKit.boton(texto, color, Vector2(210, 48), 17)
-	UIKit.poner_icono(b, icono, 34)
+	var b := UIKit.boton(texto, color, Vector2(184, 40), 15)
+	UIKit.poner_icono(b, icono, 28)
 	b.pressed.connect(func() -> void: abrir_panel(panel))
 	padre.add_child(b)
 	return b
@@ -137,18 +212,36 @@ func _construir_centro() -> void:
 	metacol.add_child(UIKit.con_icono(Iconos.FLECHA, _meta_texto, 20, 6, true))
 	_meta_barra = UIKit.barra(GameColors.AMARILLO, Vector2(0, 10))
 	metacol.add_child(_meta_barra)
+	_filas = VBoxContainer.new()
+	_filas.add_theme_constant_override("separation", 2)
+	_filas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for i in 3:
+		var fila := HBoxContainer.new()
+		fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var nombre := UIKit.etiqueta("", 14, Color("#C9CED8"))
+		nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var valor := UIKit.etiqueta("", 14, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_RIGHT)
+		fila.add_child(nombre)
+		fila.add_child(valor)
+		var barra := UIKit.barra(GameColors.CIAN, Vector2(0, 5))
+		_filas.add_child(fila)
+		_filas.add_child(barra)
+		_fila_texto.append(nombre)
+		_fila_valor.append(valor)
+		_fila_barra.append(barra)
+	metacol.add_child(_filas)
 	meta.add_child(metacol)
 	raiz.add_child(meta)
 	_contenedor_jefe = PanelContainer.new()
 	_contenedor_jefe.visible = false
-	_contenedor_jefe.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.2, 0.08, 0.08, 0.9), GameColors.ROJO, 10, 3, 8))
+	_contenedor_jefe.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.2, 0.08, 0.08, 0.8), GameColors.ROJO, 10, 2, 5))
 	_contenedor_jefe.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var jefecol := VBoxContainer.new()
-	_jefe_nombre = UIKit.etiqueta("COLOSO", 20, GameColors.ROJO, HORIZONTAL_ALIGNMENT_CENTER)
-	jefecol.add_child(UIKit.con_icono(Iconos.JEFE, _jefe_nombre, 36, 8, true))
-	_jefe_barra = UIKit.barra(GameColors.ROJO, Vector2(0, 18))
+	_jefe_nombre = UIKit.etiqueta("COLOSO", 16, GameColors.ROJO, HORIZONTAL_ALIGNMENT_CENTER)
+	jefecol.add_child(UIKit.con_icono(Iconos.JEFE, _jefe_nombre, 26, 6, true))
+	_jefe_barra = UIKit.barra(GameColors.ROJO, Vector2(0, 12))
 	jefecol.add_child(_jefe_barra)
-	_jefe_objetivo = UIKit.etiqueta("", 16, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_CENTER)
+	_jefe_objetivo = UIKit.etiqueta("", 14, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_CENTER)
 	jefecol.add_child(_jefe_objetivo)
 	_contenedor_jefe.add_child(jefecol)
 	raiz.add_child(_contenedor_jefe)
@@ -191,11 +284,11 @@ func _construir_inferior() -> void:
 	avisocol.add_child(_aviso_barra)
 	_aviso.add_child(avisocol)
 	add_child(_aviso)
-	var wreck := UIKit.boton("ROMPER", GameColors.NARANJA, Vector2(170, 110), 24)
-	UIKit.poner_icono(wreck, Iconos.WRECK, 64)
+	var wreck := UIKit.boton("ROMPER", GameColors.NARANJA, Vector2(140, 92), 20)
+	UIKit.poner_icono(wreck, Iconos.WRECK, 52)
 	wreck.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	wreck.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-	_anclar(wreck, Control.PRESET_BOTTOM_RIGHT, -196, -136, -26, -26)
+	_anclar(wreck, Control.PRESET_BOTTOM_RIGHT, -166, -118, -26, -26)
 	wreck.button_down.connect(func() -> void: GameState.boton_wreck = true)
 	wreck.button_up.connect(func() -> void: GameState.boton_wreck = false)
 	add_child(wreck)
@@ -203,7 +296,21 @@ func _construir_inferior() -> void:
 	_anclar(_vida, Control.PRESET_BOTTOM_LEFT, 20, -44, 280, -26)
 	_vida.max_value = 1.0
 	_vida.visible = false
+	_vida_texto = UIKit.etiqueta("", 13, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_CENTER)
+	_vida_texto.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vida.add_child(_vida_texto)
 	add_child(_vida)
+	_combo = UIKit.etiqueta("", 34, GameColors.NARANJA, HORIZONTAL_ALIGNMENT_RIGHT)
+	_anclar(_combo, Control.PRESET_CENTER_RIGHT, -360, -70, -44, 70)
+	_combo.pivot_offset = Vector2(316, 55)
+	_combo.visible = false
+	_combo_barra = UIKit.barra(GameColors.NARANJA, Vector2(0, 8))
+	_combo_barra.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_combo_barra.offset_top = -8
+	_combo_barra.offset_bottom = 0
+	_combo.add_child(_combo_barra)
+	add_child(_combo)
+	GameState.combo_cambio.connect(_al_cambiar_combo)
 	_fps = UIKit.etiqueta("", 13, Color("#8A909C"), HORIZONTAL_ALIGNMENT_RIGHT)
 	_anclar(_fps, Control.PRESET_TOP_RIGHT, -90, 4, -8, 20)
 	add_child(_fps)
@@ -211,24 +318,20 @@ func _construir_inferior() -> void:
 
 func _construir_tutorial() -> void:
 	_tutorial = PanelContainer.new()
-	_anclar(_tutorial, Control.PRESET_TOP_RIGHT, -330, 30, -16, 30)
-	_tutorial.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.17, 0.18, 0.21, 0.92), GameColors.AMARILLO, 12, 3, 12))
+	_anclar(_tutorial, Control.PRESET_CENTER_BOTTOM, -230, -250, 230, -170)
+	_tutorial.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.17, 0.18, 0.21, 0.9), GameColors.AMARILLO, 12, 3, 10))
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 4)
-	_tutorial_paso = UIKit.etiqueta("", 14, Color("#8A909C"))
-	col.add_child(_tutorial_paso)
-	_tutorial_titulo = UIKit.etiqueta("", 22, GameColors.AMARILLO)
-	_tutorial_titulo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tutorial_titulo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	col.add_child(UIKit.con_icono(Iconos.FLECHA, _tutorial_titulo, 24))
-	_tutorial_texto = UIKit.etiqueta("", 16)
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_titulo = UIKit.etiqueta("", 20, GameColors.AMARILLO, HORIZONTAL_ALIGNMENT_CENTER)
+	col.add_child(_tutorial_titulo)
+	_tutorial_texto = UIKit.etiqueta("", 16, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_CENTER)
 	_tutorial_texto.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tutorial_texto.custom_minimum_size = Vector2(290, 0)
+	_tutorial_texto.custom_minimum_size = Vector2(400, 0)
 	col.add_child(_tutorial_texto)
-	var saltar := UIKit.boton("SALTAR", Color("#4A505C"), Vector2(90, 32), 14)
-	saltar.pressed.connect(GameState.saltar_tutorial)
-	col.add_child(saltar)
 	_tutorial.add_child(col)
+	_tutorial.visible = false
 	add_child(_tutorial)
 
 
@@ -318,7 +421,7 @@ func abrir_panel(nombre: String) -> void:
 		if otro != paneles[nombre] and otro.abierto:
 			otro.cerrar()
 	paneles[nombre].abrir()
-	if nombre == "upgrades" and GameState.tutorial_paso == 3:
+	if nombre == "upgrades" and GameState.tutorial_paso == 1 and not GameState.tutorial_completo:
 		GameState.toast.emit("COMPRA DAÑO", "good")
 
 
@@ -401,14 +504,21 @@ func _al_estado_jefe(datos: Dictionary) -> void:
 
 
 func _refrescar_tutorial() -> void:
-	_tutorial.visible = not GameState.tutorial_completo
+	if _tutorial_tween != null and _tutorial_tween.is_valid():
+		_tutorial_tween.kill()
 	if GameState.tutorial_completo:
+		_tutorial.visible = false
 		return
 	var paso := mini(GameState.tutorial_paso, GameConfig.TUTORIAL.size() - 1)
 	var datos: Dictionary = GameConfig.TUTORIAL[paso]
-	_tutorial_paso.text = "PASO %d / %d" % [paso + 1, GameConfig.TUTORIAL.size()]
-	_tutorial_titulo.text = datos["titulo"]
+	_tutorial_titulo.text = "%s  (%d/%d)" % [datos["titulo"], paso + 1, GameConfig.TUTORIAL.size()]
 	_tutorial_texto.text = datos["texto"]
+	_tutorial.modulate.a = 1.0
+	_tutorial.visible = true
+	_tutorial_tween = create_tween()
+	_tutorial_tween.tween_interval(6.0)
+	_tutorial_tween.tween_property(_tutorial, "modulate:a", 0.0, 0.6)
+	_tutorial_tween.tween_callback(func() -> void: _tutorial.visible = false)
 
 
 func mostrar_muerte(restante: float) -> void:
@@ -431,6 +541,8 @@ func _mostrar_coloso_vencido(r: Dictionary) -> void:
 	if int(r["scrap"]) > 0:
 		lineas = "+%s SCRAP\n" % Formulas.abreviar(r["scrap"]) + lineas
 	lineas += "\nSus ojos se vuelven verdes."
+	if int(r["numero"]) < GameConfig.COLOSOS.size():
+		lineas += "\nSiguiente paso: pulsa B para viajar a la próxima isla."
 	_mostrar_tarjeta(lineas)
 
 
