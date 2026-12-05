@@ -57,7 +57,7 @@ func golpe(objeto: Node3D, dano: float, critico: bool) -> void:
 		sacudida_camara.emit(0.35)
 		Sfx.reproducir("critico", -3.0)
 	else:
-		Sfx.reproducir("golpe", -6.0, randf_range(0.9, 1.1))
+		Sfx.reproducir("golpe", -6.0, randf_range(0.9, 1.1) + minf(GameState.combo, 40) * 0.012)
 
 
 func romper(objeto: Node3D, tipo: String, pago: int = 0) -> void:

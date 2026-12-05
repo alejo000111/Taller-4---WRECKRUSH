@@ -6,6 +6,8 @@ const VERSION := "1.0.0"
 const NOMBRE_VERSION := "TALLER 4"
 const METROS_POR_STUD := 0.28
 const VIDA_JUGADOR := 100.0
+const VIDA_INICIAL := 30.0
+const VIDA_POR_NIVEL := 14.0
 const AUTOGUARDADO_SEGUNDOS := 120.0
 const LIMITE_MAPA := 382.0
 const ALTURA_CAIDA := -40.0
@@ -71,22 +73,33 @@ const OBJETOS := {
 const MEJORAS := {
 	"damage": {"nombre": "DAÑO", "base": 25.0, "max": 12, "desfase": 0, "icono": "res://assets/icons/stats/stat_damage.png"},
 	"attack_speed": {"nombre": "VELOCIDAD DE ATAQUE", "base": 600.0, "max": 5, "desfase": -1, "icono": "res://assets/icons/stats/stat_attack_speed.png"},
+	"health": {"nombre": "VIDA", "base": 150.0, "max": 5, "desfase": -1, "icono": "res://assets/icons/stats/stat_health.png"},
+	"combo_time": {"nombre": "TIEMPO DE COMBO", "base": 400.0, "max": 5, "desfase": -1, "icono": "res://assets/icons/stats/stat_combo_time.png"},
+	"combo_power": {"nombre": "BONO DE COMBO", "base": 500.0, "max": 5, "desfase": -1, "icono": "res://assets/icons/stats/stat_combo_power.png"},
+	"frenzy": {"nombre": "FRENESÍ", "base": 800.0, "max": 4, "desfase": -1, "icono": "res://assets/icons/stats/stat_frenzy.png"},
 }
 
-const ORDEN_MEJORAS := ["damage", "attack_speed"]
+const ORDEN_MEJORAS := ["damage", "attack_speed", "health", "combo_time", "combo_power", "frenzy"]
+
+# Vida que conviene tener para cada coloso: aguantar 2, 3 y 3+ golpes de 25 (niveles 2, 4 y 5 de VIDA).
+const VIDA_RECOMENDADA := [58.0, 86.0, 100.0]
 
 const MARTILLO := {"nombre": "MARTILLO CON LOS PODERES", "dano": 10.0, "cooldown": 0.45, "alcance": 11.0, "color": Color("#B7BCC4"), "modelo": "ScrapHammer", "icono": "res://assets/icons/tools/tool_scrap_hammer.png"}
 
 const COLOSOS := [
-	{"numero": 1, "id": "scrap_colossus", "nombre": "PETRO", "zona": "scrap_yard", "dano_requerido": 25.0, "recompensa": 1500, "maestria_segundos": 50.0, "ojos_rojos": 7, "giro_cabeza": 14, "color": Color("#7A3B24"), "modelo": "ScrapColossus", "escala": 0.68},
-	{"numero": 2, "id": "downtown_crusher", "nombre": "ABELARDO", "zona": "downtown", "dano_requerido": 35.0, "recompensa": 3600, "maestria_segundos": 60.0, "ojos_rojos": 8, "giro_cabeza": 16, "color": Color("#4E5F77"), "modelo": "DowntownCrusher", "escala": 0.7},
-	{"numero": 3, "id": "industrial_titan", "nombre": "POLO POLO", "zona": "industrial", "dano_requerido": 40.0, "recompensa": 0, "maestria_segundos": 70.0, "ojos_rojos": 9, "giro_cabeza": 18, "color": Color("#8C5A1A"), "modelo": "IndustrialTitan", "escala": 0.62},
+	{"numero": 1, "id": "scrap_colossus", "nombre": "PETRO", "zona": "scrap_yard", "dano_requerido": 25.0, "recompensa": 1500, "maestria_segundos": 50.0, "ojos_rojos": 7, "giro_cabeza": 2, "color": Color("#7A3B24"), "modelo": "ScrapColossus", "escala": 0.68},
+	{"numero": 2, "id": "downtown_crusher", "nombre": "ABELARDO", "zona": "downtown", "dano_requerido": 35.0, "recompensa": 3600, "maestria_segundos": 60.0, "ojos_rojos": 8, "giro_cabeza": 7	, "color": Color("#4E5F77"), "modelo": "DowntownCrusher", "escala": 0.7},
+	{"numero": 3, "id": "industrial_titan", "nombre": "POLO POLO", "zona": "industrial", "dano_requerido": 40.0, "recompensa": 0, "maestria_segundos": 70.0, "ojos_rojos": 9, "giro_cabeza": 6, "color": Color("#8C5A1A"), "modelo": "IndustrialTitan", "escala": 0.62},
 ]
 
 const COLOSO := {
 	"cantidad_placas": 4,
 	"ventana_expuesta": 16.0,
 	"aviso": 1.5,
+	"furia_por_placa": [0.12, 0.15, 0.18],
+	"furia_expuesto": [0.35, 0.35, 0.35],
+	"doble_desde_placas": [99, 2, 2],
+	"doble_retraso": 1.0,
 	"dano": 25.0,
 	"duracion_intro": 3.0,
 	"inactividad_reinicio": 60.0,
@@ -101,13 +114,22 @@ const COLOSO := {
 }
 
 const TUTORIAL := [
-{"titulo": "AGARRA TU HERRAMIENTA", "texto": "Presiona el número 1 para seleccionarla"},
-{"titulo": "ROMPE ALGO", "texto": "Sigue la flecha. Presiona ROMPER o la tecla F para ROMPER TODO"},
-{"titulo": "CONSIGUE SCRAP", "texto": "Rompe objetos para recoger Scrap"},
-{"titulo": "MEJORA", "texto": "Abre MEJORAS y compra DAÑO por 38 de Scrap"},
-{"titulo": "ROMPE MÁS", "texto": "Rompe 10 objetos"},
-{"titulo": "JUEGA A TU MANERA", "texto": "Llega a 25 de daño para retar al primer coloso. Cada isla te da más multiplicadores de Scrap!!"},
+{"titulo": "ROMPE ALGO", "texto": "Mantén F (o clic izquierdo) junto a un objeto con contorno amarillo."},
+{"titulo": "MEJORA", "texto": "Pulsa U y compra DAÑO por 38 de chatarra."},
+{"titulo": "ROMPE MÁS", "texto": "Rompe 10 objetos. SHIFT corre, ESPACIO salta."},
+{"titulo": "A POR EL COLOSO", "texto": "Llega a 25 de daño y despierta al coloso. Cuando marque el suelo, ¡SALTA!"},
 ]
+
+# Combo: golpes seguidos (menos de `ventana` s entre uno y otro). Cada `cada` golpes
+# suma `bono` extra a la chatarra de los objetos rotos, hasta `bono_max`. Las mejoras
+# TIEMPO DE COMBO, BONO DE COMBO y FRENESÍ mejoran estos valores por nivel.
+const COMBO := {
+	"ventana": 1.5, "ventana_por_nivel": 0.5,
+	"cada": 5, "bono": 0.04, "bono_por_nivel": 0.02, "bono_max": 0.3, "bono_max_por_nivel": 0.15,
+	"frenesi": 25, "frenesi_por_nivel": -3,
+	"frenesi_ataque": 0.12, "frenesi_ataque_por_nivel": 0.03,
+	"frenesi_velocidad": 1.10, "frenesi_velocidad_por_nivel": 0.03,
+}
 
 
 static func objeto_por_id(zona: String, id: String) -> Dictionary:

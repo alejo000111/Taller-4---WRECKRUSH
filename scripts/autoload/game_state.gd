@@ -13,6 +13,7 @@ signal panel_cambio()
 signal coloso_vencido(resultado: Dictionary)
 signal maestria_terminada(resultado: Dictionary)
 signal juego_completado(resultado: Dictionary)
+signal combo_cambio(combo: int, bono: float)
 
 const VERSION_GUARDADO := 2
 
@@ -29,6 +30,7 @@ var tiempo_juego: float = 0.0
 var completado: bool = false
 var tutorial_paso: int = 0
 var tutorial_completo: bool = false
+var combo: int = 0
 var ajustes: Dictionary = {"camera_shake": true, "damage_numbers": true, "sfx": true}
 
 var paneles_abiertos: int = 0
@@ -37,6 +39,7 @@ var ruta_guardado: String = "user://wreckrush_save.json"
 var guardado_habilitado: bool = true
 var _tiempo_autoguardado: float = 0.0
 var _scrap_anterior: int = 0
+var _tiempo_combo: float = 0.0
 
 
 func _ready() -> void:
@@ -48,6 +51,11 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not completado:
 		tiempo_juego += delta
+	if combo > 0:
+		_tiempo_combo += delta
+		if _tiempo_combo > ventana_combo():
+			combo = 0
+			combo_cambio.emit(0, 0.0)
 	_tiempo_autoguardado += delta
 	if _tiempo_autoguardado >= GameConfig.AUTOGUARDADO_SEGUNDOS:
 		_tiempo_autoguardado = 0.0
@@ -79,6 +87,8 @@ func reiniciar() -> void:
 	completado = false
 	tutorial_paso = 0
 	tutorial_completo = false
+	combo = 0
+	_tiempo_combo = 0.0
 	paneles_abiertos = 0
 	boton_wreck = false
 	_scrap_anterior = 0
@@ -93,8 +103,51 @@ func dano_base_golpe() -> float:
 	return Formulas.dano_golpe(float(GameConfig.MARTILLO["dano"]), nivel_mejora("damage"))
 
 
+func vida_maxima() -> float:
+	return minf(GameConfig.VIDA_INICIAL + GameConfig.VIDA_POR_NIVEL * nivel_mejora("health"), GameConfig.VIDA_JUGADOR)
+
+
+func ventana_combo() -> float:
+	return float(GameConfig.COMBO["ventana"]) + float(GameConfig.COMBO["ventana_por_nivel"]) * nivel_mejora("combo_time")
+
+
+func bono_por_tramo() -> float:
+	return float(GameConfig.COMBO["bono"]) + float(GameConfig.COMBO["bono_por_nivel"]) * nivel_mejora("combo_power")
+
+
+func bono_combo_maximo() -> float:
+	return float(GameConfig.COMBO["bono_max"]) + float(GameConfig.COMBO["bono_max_por_nivel"]) * nivel_mejora("combo_power")
+
+
+func umbral_frenesi() -> int:
+	return maxi(int(GameConfig.COMBO["frenesi"]) + int(GameConfig.COMBO["frenesi_por_nivel"]) * nivel_mejora("frenzy"), 5)
+
+
+func frenesi_ataque() -> float:
+	return float(GameConfig.COMBO["frenesi_ataque"]) + float(GameConfig.COMBO["frenesi_ataque_por_nivel"]) * nivel_mejora("frenzy")
+
+
+func frenesi_velocidad() -> float:
+	return float(GameConfig.COMBO["frenesi_velocidad"]) + float(GameConfig.COMBO["frenesi_velocidad_por_nivel"]) * nivel_mejora("frenzy")
+
+
+func en_frenesi() -> bool:
+	return combo >= umbral_frenesi()
+
+
+func tiempo_combo_restante() -> float:
+	return clampf(1.0 - _tiempo_combo / ventana_combo(), 0.0, 1.0) if combo > 0 else 0.0
+
+
+func romper_combo() -> void:
+	if combo > 0:
+		combo = 0
+		combo_cambio.emit(0, 0.0)
+
+
 func cooldown_ataque() -> float:
-	return Formulas.cooldown_ataque(float(GameConfig.MARTILLO["cooldown"]), nivel_mejora("attack_speed"))
+	var base := Formulas.cooldown_ataque(float(GameConfig.MARTILLO["cooldown"]), nivel_mejora("attack_speed"))
+	return base * (1.0 - frenesi_ataque()) if en_frenesi() else base
 
 
 func alcance_ataque() -> float:
@@ -123,13 +176,21 @@ func gastar_scrap(cantidad: int) -> bool:
 	return true
 
 
+func bono_combo() -> float:
+	var tramos := int(combo / int(GameConfig.COMBO["cada"]))
+	return minf(tramos * bono_por_tramo(), bono_combo_maximo())
+
+
 func registrar_golpe(dano: float) -> void:
 	golpes += 1
 	dano_total += dano
+	combo += 1
+	_tiempo_combo = 0.0
+	combo_cambio.emit(combo, bono_combo())
 
 
 func registrar_objeto_roto(def: Dictionary, zona: String) -> int:
-	var pago := roundi(float(def["scrap"]) * GameConfig.multiplicador_scrap(zona) * 2.0)
+	var pago := roundi(float(def["scrap"]) * GameConfig.multiplicador_scrap(zona) * 2.0 * (1.0 + bono_combo()))
 	agregar_scrap(pago)
 	objetos_rotos += 1
 	rotos_por_zona[zona] = int(rotos_por_zona.get(zona, 0)) + 1
@@ -288,6 +349,13 @@ func registrar_victoria_coloso(numero: int, tiempo: float, sin_dano: bool, maest
 		juego_completado.emit({"tiempo_total": tiempo_juego, "objetos_rotos": objetos_rotos, "golpes": golpes})
 	guardar()
 	return resultado
+
+
+func proximo_coloso() -> int:
+	for c in GameConfig.COLOSOS:
+		if not coloso_vencido_p(int(c["numero"])):
+			return int(c["numero"])
+	return 0
 
 
 func plan_de_metas() -> Array:
