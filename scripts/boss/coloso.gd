@@ -8,8 +8,8 @@ signal estado_cambio(estado: int)
 enum Estado { INACTIVO, INTRO, ARMADURA, EXPUESTO, DERROTADO, ENFRIAMIENTO }
 
 const TIEMPO_CARTEL_VICTORIA := 6.0
-const PRIMER_ATAQUE := 1
-const YAW_REPOSO := -PI * 0.5
+const PRIMER_ATAQUE := 0.5
+const YAW_REPOSO := -PI * 0.2
 const COLOR_OJO_VERDE := Color("#4CD964")
 const ALTURA_PEDESTAL := 13.0
 const GIRO_BRAZO := 70.0
@@ -37,6 +37,7 @@ var _material_pecho: StandardMaterial3D
 var _robot: Node3D
 var _tween_ataque: Tween
 var _emitio_activo: bool = false
+var _faro: MeshInstance3D
 
 
 static func crear(numero_: int) -> Coloso:
@@ -57,6 +58,7 @@ func _ready() -> void:
 	Formas.malla(self, "box", Vector3(3.2, 0.5, 2.2), Vector3(0, 3.2, 44), Formas.material_franjas(GameColors.ROJO, 1.2))
 	Formas.etiqueta(self, datos["nombre"], Vector3(0, 6.5, 44), 0.03, GameColors.ROJO, 0.0, true)
 	Formas.icono_3d(self, Iconos.JEFE, Vector3(0, 9.0, 44), 2.4)
+	_faro = Formas.malla(self, "cyl", Vector3(1.4, 140.0, 1.4), Vector3(0, 70.0, 0), Formas.material(datos["color"].lightened(0.3), 0.3, 0.0, 3.0), false)
 	if Engine.is_editor_hint():
 		return
 	GameState.objeto_roto.connect(func(_d: Dictionary, _z: String) -> void: refrescar_aspecto())
@@ -176,6 +178,8 @@ func refrescar_aspecto() -> void:
 		_material_ojos.emission_energy_multiplier = 3.0
 		_material_ojos.albedo_color = color
 	_refrescar_pecho()
+	if _faro != null:
+		_faro.visible = not GameState.coloso_vencido_p(numero)
 
 
 func esta_encendido() -> bool:
@@ -384,11 +388,30 @@ func _actualizar_ataques(delta: float) -> void:
 		_proximo_ataque = 1.0
 		return
 	_contador_ataques += 1
-	_proximo_ataque = Formulas.intervalo_golpe_suelo(numero)
-	if _contador_ataques % 3 == 0:
+	_proximo_ataque = Formulas.intervalo_golpe_suelo(numero) * _factor_furia()
+	var anillo := _contador_ataques % 3 == 0
+	_lanzar_ataque(anillo)
+	# Con placas rotas, los colosos 2 y 3 sueltan un segundo golpe desfasado: un solo salto no cubre los dos.
+	if placas.size() - placas_restantes() >= int(GameConfig.COLOSO["doble_desde_placas"][numero - 1]):
+		get_tree().create_timer(float(GameConfig.COLOSO["doble_retraso"])).timeout.connect(func() -> void:
+			if en_pelea() and jugador != null and not jugador.muerto:
+				_lanzar_ataque(not anillo))
+
+
+func _lanzar_ataque(anillo: bool) -> void:
+	if anillo:
 		_lanzar_anillo()
 	else:
 		_lanzar_disco()
+
+
+# El coloso se enfurece: ataca mas seguido por cada placa rota y mas aun con el nucleo expuesto.
+func _factor_furia() -> float:
+	var rotas := placas.size() - placas_restantes()
+	var factor := 1.0 - float(GameConfig.COLOSO["furia_por_placa"][numero - 1]) * rotas
+	if estado == Estado.EXPUESTO:
+		factor -= float(GameConfig.COLOSO["furia_expuesto"][numero - 1])
+	return maxf(factor, 0.5)
 
 
 func _lanzar_disco() -> void:
