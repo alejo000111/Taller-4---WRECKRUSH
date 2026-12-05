@@ -6,7 +6,7 @@ signal terminado
 
 const SHADER := preload("res://shaders/warning.gdshader")
 const ALTURA := 0.18
-const TEXTO := "SALTA / EL QUE NO SALTE ES TOMBO"
+const TEXTO := "¡SALTA!  [ESPACIO]"
 
 var radio: float = 10.0
 var radio_interior: float = 0.0
@@ -49,11 +49,11 @@ func _ready() -> void:
 	etiqueta.modulate = GameColors.NARANJA
 	etiqueta.outline_modulate = Color(0.1, 0.02, 0.02)
 	etiqueta.outline_size = 14
-	etiqueta.font_size = 48
+	etiqueta.font_size = 72
 	etiqueta.pixel_size = 0.013
 	etiqueta.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	etiqueta.no_depth_test = true
-	etiqueta.position = Vector3(0, 6.0, 0) if radio_interior <= 0.0 else Vector3(0, 6.0, radio_interior + (radio - radio_interior) * 0.5)
+	etiqueta.position = Vector3(0, 9.0, 0) if radio_interior <= 0.0 else Vector3(0, 9.0, radio_interior + (radio - radio_interior) * 0.5)
 	add_child(etiqueta)
 	Sfx.reproducir("aviso", -4.0)
 

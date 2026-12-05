@@ -25,6 +25,7 @@ var _luz: OmniLight3D
 var _halo: MeshInstance3D
 var _colision: CollisionShape3D
 var _tween: Tween
+var _marcador: Label3D
 
 
 static func crear(tipo_: String, tamano: Vector3, vida_: float, color: Color, modelo_: String = "", giro_: float = 0.0) -> BossPart:
@@ -72,6 +73,18 @@ func _ready() -> void:
 	if tipo == "nucleo":
 		_luz = Formas.luz_puntual(self, Vector3.ZERO, GameColors.AMARILLO, 0.0, 28.0)
 		_halo = Formas.halo(self, Vector3.ZERO, caja.x * 2.8, GameColors.AMARILLO, 0.9)
+	_marcador = Label3D.new()
+	_marcador.text = "¡ROMPE!" if tipo == "placa" else "¡GOLPEA!"
+	_marcador.modulate = GameColors.AMARILLO
+	_marcador.outline_modulate = Color(0.1, 0.05, 0.0)
+	_marcador.outline_size = 12
+	_marcador.font_size = 56
+	_marcador.pixel_size = 0.016
+	_marcador.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_marcador.no_depth_test = true
+	_marcador.position = Vector3(0, caja.y * 0.5 + 2.2, 0)
+	_marcador.visible = false
+	add_child(_marcador)
 	_colision = CollisionShape3D.new()
 	var forma := BoxShape3D.new()
 	forma.size = caja
@@ -133,6 +146,8 @@ func _aplicar_estado() -> void:
 	if _contorno == null:
 		return
 	_contorno.set_shader_parameter("opacidad", 1.0 if puede_ser_golpeado() else 0.0)
+	if _marcador != null:
+		_marcador.visible = puede_ser_golpeado()
 	var color := GameColors.NARANJA
 	var energia := 2.4 if vulnerable else 0.5
 	if tipo == "nucleo":

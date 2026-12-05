@@ -9,15 +9,24 @@ func _init() -> void:
 
 
 func construir() -> void:
+	var desplazable := ScrollContainer.new()
+	desplazable.custom_minimum_size = Vector2(0, 470)
+	desplazable.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	contenido.add_child(desplazable)
 	_lista = VBoxContainer.new()
+	_lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lista.add_theme_constant_override("separation", 8)
-	contenido.add_child(_lista)
+	desplazable.add_child(_lista)
 	GameState.scrap_cambio.connect(func(_v: int) -> void: if abierto: refrescar())
 
 
 func refrescar() -> void:
 	limpiar(_lista)
 	_lista.add_child(UIKit.con_icono(Iconos.SCRAP, UIKit.etiqueta("CHATARRA  %s" % Formulas.abreviar(GameState.scrap), 22, GameColors.AMARILLO), 32))
+	var ayuda := UIKit.etiqueta("DAÑO y VELOCIDAD: rompes más rápido. VIDA: aguantas los golpes de los colosos. TIEMPO y BONO DE COMBO: la racha dura más y paga más. FRENESÍ: se activa antes y te hace más veloz.", 15, Color("#B8BDC8"))
+	ayuda.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ayuda.custom_minimum_size = Vector2(600, 0)
+	_lista.add_child(ayuda)
 	for id in GameConfig.ORDEN_MEJORAS:
 		_lista.add_child(_tarjeta(id, GameConfig.MEJORAS[id]))
 	var requisito := "Los colosos requieren DAÑO 25 / 35 / 40 (niveles 6 / 10 / 12)."
@@ -27,6 +36,17 @@ func refrescar() -> void:
 
 
 func _valor_texto(id: String, nivel: int) -> String:
+	match id:
+		"combo_time":
+			return "%.1f s entre golpes" % (float(GameConfig.COMBO["ventana"]) + float(GameConfig.COMBO["ventana_por_nivel"]) * nivel)
+		"combo_power":
+			var por_tramo := (float(GameConfig.COMBO["bono"]) + float(GameConfig.COMBO["bono_por_nivel"]) * nivel) * 100.0
+			var tope := (float(GameConfig.COMBO["bono_max"]) + float(GameConfig.COMBO["bono_max_por_nivel"]) * nivel) * 100.0
+			return "+%d%% cada 5 golpes (tope +%d%%)" % [roundi(por_tramo), roundi(tope)]
+		"frenzy":
+			return "frenesí con %d golpes" % maxi(int(GameConfig.COMBO["frenesi"]) + int(GameConfig.COMBO["frenesi_por_nivel"]) * nivel, 5)
+	if id == "health":
+		return "%d de vida" % int(minf(GameConfig.VIDA_INICIAL + GameConfig.VIDA_POR_NIVEL * nivel, GameConfig.VIDA_JUGADOR))
 	if id == "damage":
 		return "%s por golpe" % GameConfig.texto_dano(Formulas.dano_golpe(float(GameConfig.MARTILLO["dano"]), nivel))
 	return "cada %.3fs" % Formulas.cooldown_ataque(float(GameConfig.MARTILLO["cooldown"]), nivel)

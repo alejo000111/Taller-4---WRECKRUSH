@@ -135,7 +135,6 @@ func _construir_plaza() -> void:
 	for i in 12:
 		var ang := i * TAU / 12.0
 		_farola(raiz, Vector3(cos(ang) * 92.0, 0, sin(ang) * 92.0), "PlazaLamp", PI * 0.5 - ang)
-	_estacion(raiz, "ESTACIÓN DE MEJORAS", Vector3(74, 0, -20), GameColors.AMARILLO, "upgrades", "Abrir · Estación de mejoras", -1, "UpgradeStation", 1.0)
 	_estacion(raiz, "TERMINAL DE CONFIGURACIÓN", Vector3(-74, 0, -20), GameColors.CIAN, "settings", "Abrir · Configuración", 1, "ExpeditionConsole", 1.3)
 	_portal(raiz, _titulo_isla("scrap_yard"), Vector3(61, 0, 30), "scrap_yard")
 	_portal(raiz, _titulo_isla("downtown"), Vector3(52, 0, 54), "downtown")

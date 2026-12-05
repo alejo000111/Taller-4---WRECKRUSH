@@ -16,8 +16,6 @@ static func seleccionar(candidatos: Array, maximo: int = 1) -> Array:
 func _unhandled_input(evento: InputEvent) -> void:
 	if evento.is_action("attack"):
 		_sostenido = evento.is_pressed()
-	if evento.is_action_pressed("tool_1") and GameState.tutorial_paso == 0 and not GameState.tutorial_completo:
-		GameState.avanzar_tutorial()
 
 
 func _process(delta: float) -> void:
@@ -43,7 +41,11 @@ func _candidatos() -> Array:
 
 
 func _golpear() -> void:
-	var objetivos := seleccionar(_candidatos(), 1)
+	var candidatos := _candidatos()
+	var partes: Array = candidatos.filter(func(c: Dictionary) -> bool: return c["nodo"] is BossPart)
+	if not partes.is_empty():
+		candidatos = partes
+	var objetivos := seleccionar(candidatos, 1)
 	if objetivos.is_empty():
 		return
 	_cooldown = GameState.cooldown_ataque()
