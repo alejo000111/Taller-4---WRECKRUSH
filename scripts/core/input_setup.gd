@@ -9,6 +9,7 @@ static func registrar() -> void:
 	_teclas("move_right", [KEY_D, KEY_RIGHT])
 	_teclas("jump", [KEY_SPACE])
 	_teclas("sprint", [KEY_SHIFT])
+	_teclas("dash", [KEY_CAPSLOCK])
 	_teclas("attack", [KEY_F])
 	_mouse("attack", MOUSE_BUTTON_LEFT)
 	_teclas("interact", [KEY_E])
@@ -17,6 +18,7 @@ static func registrar() -> void:
 	_teclas("open_upgrades", [KEY_U])
 	_teclas("open_settings", [KEY_TAB])
 	_teclas("open_colossi", [KEY_B])
+	_teclas("toggle_objectives", [KEY_O])
 	_mouse("camera_orbit", MOUSE_BUTTON_RIGHT)
 
 

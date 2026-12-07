@@ -41,11 +41,69 @@ func _ready() -> void:
 	_test_camara()
 	_test_ambiente()
 	_test_assets()
+	_test_dash_y_puas()
 	await _test_coloso()
 	await _test_destruccion()
 	await _test_viaje_isla()
 	print("\n%d pruebas, %d fallos" % [_total, _fallos])
 	get_tree().quit(1 if _fallos > 0 else 0)
+
+
+func _test_dash_y_puas() -> void:
+	print("Dash y puas")
+	var dash: Dictionary = GameConfig.DASH
+	_verificar(float(dash["invulnerable"]) >= float(dash["duracion"]), "la invulnerabilidad cubre todo el dash")
+	_verificar(float(dash["enfriamiento"]) > float(dash["duracion"]), "el enfriamiento es mayor que el dash")
+	_verificar(float(dash["velocidad"]) > Player.VELOCIDAD * 1.4, "el dash es mas rapido que correr")
+	InputSetup.registrar()
+	_verificar(InputMap.has_action("dash") and InputMap.has_action("sprint"), "dash y sprint existen como acciones")
+	var disco := BossSpikes.posiciones(14.0, 0.0, BossSpikes.cantidad_para(14.0, 0.0))
+	var en_disco := true
+	for punto in disco:
+		en_disco = en_disco and punto.length() <= 14.0 + 0.001
+	_verificar(disco.size() == 12 and en_disco, "disco: 12 puas, todas dentro del radio 14")
+	var anillo := BossSpikes.posiciones(34.0, 11.0, BossSpikes.cantidad_para(34.0, 11.0))
+	var en_anillo := true
+	for punto in anillo:
+		en_anillo = en_anillo and punto.length() >= 11.0 - 0.001 and punto.length() <= 34.0 + 0.001
+	_verificar(anillo.size() == 65 and en_anillo, "anillo: 65 puas, todas entre los radios 11 y 34")
+	_verificar(BossSpikes.cantidad_para(1000.0, 0.0) == int(GameConfig.PUAS["maximo"]), "la cantidad de puas tiene tope")
+	_verificar(BossSpikes.factor_altura(-0.5) == 0.0, "puas escondidas antes de su turno")
+	_verificar(_cerca(BossSpikes.factor_altura(float(GameConfig.PUAS["subida"]) * 0.5), 0.5), "a mitad de subida: altura 0.5")
+	_verificar(BossSpikes.factor_altura(float(GameConfig.PUAS["subida"]) + 0.1) == 1.0, "puas arriba durante la permanencia")
+	var total := float(GameConfig.PUAS["subida"]) + float(GameConfig.PUAS["permanencia"]) + float(GameConfig.PUAS["bajada"])
+	_verificar(BossSpikes.factor_altura(total + 0.1) == 0.0, "puas retraidas al terminar")
+	var jugador := Player.new()
+	add_child(jugador)
+	jugador.set_physics_process(false)
+	var vida := jugador.salud
+	_verificar(jugador.puede_dash(), "jugador nuevo puede hacer dash")
+	_verificar(jugador.iniciar_dash(Vector3(1, 0, 0)), "iniciar_dash funciona")
+	_verificar(jugador.esta_invulnerable(), "durante el dash es invulnerable")
+	jugador.tomar_dano(25.0)
+	_verificar(jugador.salud == vida, "invulnerable: el golpe no quita vida")
+	_verificar(not jugador.iniciar_dash(Vector3(1, 0, 0)), "no se puede encadenar otro dash enseguida")
+	_verificar(jugador.dash_carga() < 0.1, "el indicador queda casi vacio justo despues del dash")
+	jugador._avanzar_dash(0.25)
+	_verificar(not jugador.puede_dash(), "tras el dash sigue el enfriamiento")
+	jugador._actualizar_temporizadores(0.4)
+	jugador.tomar_dano(10.0)
+	_verificar(jugador.salud == vida - 10.0, "pasada la invulnerabilidad, el golpe vuelve a doler")
+	jugador._actualizar_temporizadores(1.0)
+	_verificar(jugador.puede_dash() and jugador.dash_carga() == 1.0, "tras el enfriamiento se puede repetir")
+	var coloso := Coloso.crear(1)
+	add_child(coloso)
+	coloso.jugador = jugador
+	coloso.estado = Coloso.Estado.ARMADURA
+	var aviso := BossWarning.mostrar(coloso, Vector3(0, 0, 30), 14.0, 0.5)
+	coloso._resolver_impacto(aviso)
+	var hay_puas := false
+	for hijo in coloso.get_children():
+		if hijo is BossSpikes:
+			hay_puas = true
+	_verificar(hay_puas, "al caer el golpe del coloso salen puas del suelo")
+	coloso.free()
+	jugador.free()
 
 
 func _test_formulas() -> void:

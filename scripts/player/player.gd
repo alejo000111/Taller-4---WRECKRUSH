@@ -4,6 +4,7 @@ extends CharacterBody3D
 signal murio
 signal salud_cambio(salud: float, maxima: float)
 signal recibio_dano
+signal dash_usado
 
 const ACELERACION := 110.0
 const FRICCION := 100.0
@@ -36,6 +37,11 @@ var _tiempo_punto_seguro: float = 0.0
 var _sin_dano: float = 0.0
 var _yaw_golpe: float = 0.0
 var _girando_a_golpe: bool = false
+var _dash_restante: float = 0.0
+var _dash_enfriamiento: float = 0.0
+var _invulnerable_restante: float = 0.0
+var _dash_direccion: Vector3 = Vector3.ZERO
+var _tween_dash: Tween
 
 
 func _ready() -> void:
@@ -98,13 +104,16 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVEDAD * delta
 	elif velocity.y < 0.0:
 		velocity.y = 0.0
+	_actualizar_temporizadores(delta)
 	var giro := 0.0
 	var avance := 0.0
+	var quiere_dash := false
 	if not GameState.hay_panel_abierto():
 		giro = Input.get_axis("move_left", "move_right")
 		avance = Input.get_axis("move_back", "move_forward")
 		if Input.is_action_just_pressed("jump") and is_on_floor():
 			velocity.y = VELOCIDAD_SALTO
+		quiere_dash = Input.is_action_just_pressed("dash")
 	if absf(giro) > 0.01:
 		_girando_a_golpe = false
 	_modelo.rotation.y -= giro * VELOCIDAD_GIRO * delta
@@ -114,6 +123,13 @@ func _physics_process(delta: float) -> void:
 		_modelo.rotation.y += paso
 		if absf(diferencia) < 0.02:
 			_girando_a_golpe = false
+	if quiere_dash:
+		var sentido := -1.0 if avance < -0.01 else 1.0
+		var adelante := direccion_adelante(_modelo.rotation.y) * sentido
+		iniciar_dash(Vector3(adelante.x, 0.0, adelante.y))
+	if _dash_restante > 0.0:
+		_avanzar_dash(delta)
+		return
 	var horizontal := Vector2(velocity.x, velocity.z)
 	if absf(avance) > 0.01:
 		var factor := 1.0 if avance > 0.0 else FACTOR_RETROCESO
@@ -182,8 +198,65 @@ func esta_en_el_aire() -> bool:
 	return not is_on_floor()
 
 
+func _actualizar_temporizadores(delta: float) -> void:
+	_dash_enfriamiento = maxf(_dash_enfriamiento - delta, 0.0)
+	_invulnerable_restante = maxf(_invulnerable_restante - delta, 0.0)
+
+
+func puede_dash() -> bool:
+	return not muerto and _dash_restante <= 0.0 and _dash_enfriamiento <= 0.0
+
+
+## 0 = recién usado, 1 = listo para otro dash.
+func dash_carga() -> float:
+	var total: float = GameConfig.DASH["enfriamiento"]
+	return clampf(1.0 - _dash_enfriamiento / maxf(total, 0.01), 0.0, 1.0)
+
+
+func esta_invulnerable() -> bool:
+	return _invulnerable_restante > 0.0
+
+
+func iniciar_dash(direccion: Vector3) -> bool:
+	if not puede_dash():
+		return false
+	var plano := Vector3(direccion.x, 0.0, direccion.z)
+	if plano.length() < 0.01:
+		plano = Vector3(-sin(_modelo.rotation.y), 0.0, -cos(_modelo.rotation.y))
+	_dash_direccion = plano.normalized()
+	_dash_restante = float(GameConfig.DASH["duracion"])
+	_dash_enfriamiento = float(GameConfig.DASH["enfriamiento"])
+	_invulnerable_restante = float(GameConfig.DASH["invulnerable"])
+	Sfx.reproducir("aviso", -6.0, 1.8)
+	_efecto_dash()
+	dash_usado.emit()
+	return true
+
+
+func _avanzar_dash(delta: float) -> void:
+	_dash_restante -= delta
+	var rapidez := float(GameConfig.DASH["velocidad"])
+	if _dash_restante <= 0.0:
+		rapidez = VELOCIDAD
+	velocity.x = _dash_direccion.x * rapidez
+	velocity.z = _dash_direccion.z * rapidez
+	move_and_slide()
+	_vigilar_caida(delta)
+
+
+func _efecto_dash() -> void:
+	if _tween_dash != null and _tween_dash.is_valid():
+		_tween_dash.kill()
+	_modelo.scale = Vector3(0.85, 0.85, 1.35)
+	_material_cuerpo.albedo_color = GameColors.CIAN
+	_tween_dash = create_tween()
+	_tween_dash.set_parallel(true)
+	_tween_dash.tween_property(_modelo, "scale", Vector3.ONE, float(GameConfig.DASH["duracion"]) * 1.5)
+	_tween_dash.tween_property(_material_cuerpo, "albedo_color", GameColors.NARANJA, float(GameConfig.DASH["invulnerable"]))
+
+
 func tomar_dano(cantidad: float) -> void:
-	if muerto:
+	if muerto or esta_invulnerable():
 		return
 	salud = maxf(salud - cantidad, 0.0)
 	GameState.romper_combo()
@@ -200,6 +273,8 @@ func tomar_dano(cantidad: float) -> void:
 
 func revivir(posicion: Vector3) -> void:
 	muerto = false
+	_dash_restante = 0.0
+	_invulnerable_restante = 0.0
 	_sin_dano = 0.0
 	salud = GameState.vida_maxima()
 	salud_cambio.emit(salud, GameState.vida_maxima())

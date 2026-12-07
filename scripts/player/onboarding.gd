@@ -7,6 +7,7 @@ const OBJETOS_PASO_FINAL := 10
 
 var jugador: Player
 var destino_actual: Variant = null
+var texto_objetivo: String = ""
 
 var _flecha: Node3D
 var _paso_visto: int = -1
@@ -28,6 +29,7 @@ func _process(delta: float) -> void:
 	if jugador == null or jugador.muerto or GameState.hay_panel_abierto():
 		_flecha.visible = false
 		destino_actual = null
+		texto_objetivo = ""
 		return
 	if GameState.tutorial_completo:
 		_actualizar_flecha(-1)
@@ -57,6 +59,7 @@ func _paso_cumplido(paso: int) -> bool:
 
 
 func objetivo_para(paso: int) -> Variant:
+	texto_objetivo = ""
 	if paso == -1:
 		return _objetivo_progreso()
 	match paso:
@@ -73,11 +76,14 @@ func _objetivo_progreso() -> Variant:
 		if GameState._meta_cumplida(meta):
 			continue
 		if meta[0] == "zona":
+			texto_objetivo = "ABRE LA ISLA %d: VE A SU PUERTA Y PRESIONA E" % int(GameConfig.ZONAS[meta[1]]["isla"])
 			var centro: Vector2 = GameConfig.ZONAS[meta[1]]["centro"]
 			return Vector3(centro.x - 106.0, 0, centro.y)
 		if meta[0] == "damage" or meta[0] == "attack_speed":
 			if GameState.estado_mejora(meta[0])["ok"]:
+				texto_objetivo = "COMPRA UNA MEJORA EN [U]"
 				return null
+			texto_objetivo = "ROMPE OBJETOS PARA JUNTAR CHATARRA"
 			var zona := "scrap_yard"
 			for id in GameConfig.ORDEN_ZONAS:
 				if GameState.zona_abierta(id):
@@ -86,9 +92,12 @@ func _objetivo_progreso() -> Variant:
 		if meta[0] == "coloso":
 			var def: Dictionary = GameConfig.COLOSOS[int(meta[1]) - 1]
 			if not GameState.zona_abierta(def["zona"]):
+				texto_objetivo = "ABRE LA ISLA %d PARA RETAR AL COLOSO" % int(GameConfig.ZONAS[def["zona"]]["isla"])
 				return CityWorld.PUNTOS_ENTRADA[def["zona"]]
 			if GameState.rotos_en(def["zona"]) < int(def["giro_cabeza"]):
+				texto_objetivo = "ROMPE OBJETOS PARA DESPERTAR AL COLOSO (%d/%d)" % [GameState.rotos_en(def["zona"]), int(def["giro_cabeza"])]
 				return _buscar_en_zona(def["zona"])
+			texto_objetivo = "VE CON EL COLOSO Y PRESIONA E EN SU CONSOLA"
 			for c in get_tree().get_nodes_in_group("colosos"):
 				if c.numero == int(meta[1]):
 					return c.consola.global_position

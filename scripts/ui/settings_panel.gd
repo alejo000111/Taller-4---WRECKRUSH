@@ -24,7 +24,7 @@ func construir() -> void:
 		fila.add_child(boton)
 		contenido.add_child(fila)
 	contenido.add_child(UIKit.separador(10))
-	contenido.add_child(UIKit.etiqueta("USA W/S · GIRA CON A/D · SALTA CON ESPACIO · ROMPER F · INTERACTÚA E · MENUS FLECHAS + ENTER", 14, Color("#8A909C")))
+	contenido.add_child(UIKit.etiqueta("USA W/S · GIRA CON A/D · SALTA CON ESPACIO · CORRE SHIFT · DASH BLOQ MAYÚS · OBJETIVOS O · ROMPER F · INTERACTÚA E · MENUS FLECHAS + ENTER", 14, Color("#8A909C")))
 	_boton_reinicio = UIKit.boton("REINICIAR PROGRESO", GameColors.ROJO, Vector2(260, 44), 18)
 	_boton_reinicio.pressed.connect(_reiniciar)
 	contenido.add_child(_boton_reinicio)

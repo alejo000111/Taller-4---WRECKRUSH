@@ -33,6 +33,11 @@ func _ready() -> void:
 	tutorial.jugador = jugador
 	add_child(tutorial)
 	camara.guia = tutorial
+	var objetivo := ObjetivoHud.new()
+	objetivo.name = "Objetivo"
+	objetivo.jugador = jugador
+	objetivo.guia = tutorial
+	add_child(objetivo)
 	hud = Hud.new()
 	hud.name = "Hud"
 	hud.jugador = jugador

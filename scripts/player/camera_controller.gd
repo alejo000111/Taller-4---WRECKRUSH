@@ -98,8 +98,8 @@ func actualizar(dt: float) -> void:
 	if _tiempo_vibracion > 0.0:
 		_tiempo_vibracion -= dt
 		var fuerza := _vibracion * clampf(_tiempo_vibracion / DURACION_VIBRACION, 0.0, 1.0)
-		camara.h_offset = randf_range(-1.0, 1.0) * fuerza * 0.6
-		camara.v_offset = randf_range(-1.0, 1.0) * fuerza * 0.6
+		camara.h_offset = randf_range(-1.0, 1.0) * fuerza * 0.2
+		camara.v_offset = randf_range(-1.0, 1.0) * fuerza * 0.2
 	else:
 		_vibracion = 0.0
 		camara.h_offset = 0.0

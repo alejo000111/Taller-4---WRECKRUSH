@@ -11,6 +11,8 @@ var _ritmo: Label
 var _scrap: Label
 var _meta_texto: Label
 var _meta_barra: ProgressBar
+var _meta_panel: PanelContainer
+var _meta_boton: Button
 var _punto_mejoras: Panel
 var _boton_mejoras: Button
 var _contenedor_jefe: PanelContainer
@@ -209,12 +211,13 @@ func _construir_centro() -> void:
 	_scrap = _pildora(recursos, "CHATARRA 0", GameColors.AMARILLO, Iconos.SCRAP)
 	raiz.add_child(recursos)
 	var meta := PanelContainer.new()
+	_meta_panel = meta
 	meta.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.17, 0.18, 0.21, 0.85), GameColors.AMARILLO.darkened(0.3), 10, 2, 6))
 	meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var metacol := VBoxContainer.new()
-	_meta_texto = UIKit.etiqueta("", 17, GameColors.AMARILLO, HORIZONTAL_ALIGNMENT_CENTER)
-	metacol.add_child(UIKit.con_icono(Iconos.FLECHA, _meta_texto, 20, 6, true))
-	_meta_barra = UIKit.barra(GameColors.AMARILLO, Vector2(0, 10))
+	_meta_texto = UIKit.etiqueta("", 13, GameColors.AMARILLO, HORIZONTAL_ALIGNMENT_CENTER)
+	metacol.add_child(UIKit.con_icono(Iconos.FLECHA, _meta_texto, 16, 4, true))
+	_meta_barra = UIKit.barra(GameColors.AMARILLO, Vector2(0, 7))
 	metacol.add_child(_meta_barra)
 	_filas = VBoxContainer.new()
 	_filas.add_theme_constant_override("separation", 2)
@@ -222,12 +225,12 @@ func _construir_centro() -> void:
 	for i in 3:
 		var fila := HBoxContainer.new()
 		fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nombre := UIKit.etiqueta("", 14, Color("#C9CED8"))
+		var nombre := UIKit.etiqueta("", 11, Color("#C9CED8"))
 		nombre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var valor := UIKit.etiqueta("", 14, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_RIGHT)
+		var valor := UIKit.etiqueta("", 11, GameColors.BLANCO, HORIZONTAL_ALIGNMENT_RIGHT)
 		fila.add_child(nombre)
 		fila.add_child(valor)
-		var barra := UIKit.barra(GameColors.CIAN, Vector2(0, 5))
+		var barra := UIKit.barra(GameColors.CIAN, Vector2(0, 4))
 		_filas.add_child(fila)
 		_filas.add_child(barra)
 		_fila_texto.append(nombre)
@@ -235,7 +238,20 @@ func _construir_centro() -> void:
 		_fila_barra.append(barra)
 	metacol.add_child(_filas)
 	meta.add_child(metacol)
-	raiz.add_child(meta)
+	# Panel de objetivos: compacto, en el costado derecho, se muestra/oculta con O.
+	var lateral := VBoxContainer.new()
+	_anclar(lateral, Control.PRESET_TOP_RIGHT, -250, 24, -10, 24)
+	lateral.add_theme_constant_override("separation", 4)
+	lateral.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(lateral)
+	_meta_boton = UIKit.boton("OBJETIVOS [O]", GameColors.AMARILLO.darkened(0.45), Vector2(150, 28), 13)
+	_meta_boton.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_meta_boton.focus_mode = Control.FOCUS_NONE
+	_meta_boton.pressed.connect(alternar_objetivos)
+	lateral.add_child(_meta_boton)
+	meta.visible = false
+	meta.custom_minimum_size = Vector2(240, 0)
+	lateral.add_child(meta)
 	_contenedor_jefe = PanelContainer.new()
 	_contenedor_jefe.visible = false
 	_contenedor_jefe.add_theme_stylebox_override("panel", UIKit.estilo(Color(0.2, 0.08, 0.08, 0.8), GameColors.ROJO, 10, 2, 5))
@@ -443,6 +459,13 @@ func _unhandled_input(evento: InputEvent) -> void:
 		_alternar("settings")
 	elif evento.is_action_pressed("open_colossi"):
 		_alternar("colossi")
+	elif evento.is_action_pressed("toggle_objectives") and not GameState.hay_panel_abierto():
+		alternar_objetivos()
+
+
+func alternar_objetivos() -> void:
+	_meta_panel.visible = not _meta_panel.visible
+	_meta_boton.text = "OCULTAR [O]" if _meta_panel.visible else "OBJETIVOS [O]"
 
 
 func _alternar(nombre: String) -> void:

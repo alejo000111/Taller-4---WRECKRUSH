@@ -6,7 +6,7 @@ signal terminado
 
 const SHADER := preload("res://shaders/warning.gdshader")
 const ALTURA := 0.18
-const TEXTO := "¡SALTA!  [ESPACIO]"
+const TEXTO := "¡SALTA O HAZ DASH!  [ESPACIO / BLOQ MAYÚS]"
 
 var radio: float = 10.0
 var radio_interior: float = 0.0

@@ -92,6 +92,28 @@ const COLOSOS := [
 	{"numero": 3, "id": "industrial_titan", "nombre": "POLO POLO", "zona": "industrial", "dano_requerido": 40.0, "recompensa": 0, "maestria_segundos": 70.0, "ojos_rojos": 9, "giro_cabeza": 6, "color": Color("#8C5A1A"), "modelo": "IndustrialTitan", "escala": 0.62},
 ]
 
+# Dash (Bloq Mayús): corto, rápido e invulnerable un instante.
+const DASH := {
+	"velocidad": 72.0,
+	"duracion": 0.2,
+	"enfriamiento": 1.0,
+	"invulnerable": 0.35,
+}
+
+# Púas que salen del suelo en la zona de cada ataque del coloso.
+const PUAS := {
+	"dano": 10.0,
+	"altura": 3.4,
+	"radio": 1.1,
+	"densidad": 0.02,
+	"maximo": 70,
+	"onda": 0.25,
+	"subida": 0.12,
+	"permanencia": 1.1,
+	"bajada": 0.35,
+	"enfriamiento_dano": 0.6,
+}
+
 const COLOSO := {
 	"cantidad_placas": 4,
 	"ventana_expuesta": 16.0,

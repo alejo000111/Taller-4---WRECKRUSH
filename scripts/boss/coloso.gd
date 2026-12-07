@@ -445,6 +445,8 @@ func _lanzar_aviso(centro: Vector3, radio: float, radio_interior: float = 0.0) -
 func _resolver_impacto(aviso: BossWarning) -> void:
 	if aviso.is_queued_for_deletion() or jugador == null or jugador.muerto or not en_pelea():
 		return
+	# Al caer el golpe salen púas del suelo en la misma zona del aviso naranja.
+	BossSpikes.emerger(self, aviso.global_position, aviso.radio, aviso.radio_interior, en_pelea)
 	if aviso.contiene(jugador.global_position) and not jugador.esta_en_el_aire():
 		jugador.tomar_dano(float(GameConfig.COLOSO["dano"]))
 
